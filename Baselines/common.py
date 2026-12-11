@@ -36,9 +36,21 @@ LVLM_SPECS = {
 VLU_LLM_SPEC = ("Qwen/Qwen2.5-3B-Instruct", "Qwen2.5-3B-Instruct")
 BENCHMARKS = ("AMBER", "PHD")
 
+# SelfCheckGPT's MQAG / NLI models (the selfcheckgpt defaults). Their main branch only has
+# pytorch_model.bin, which transformers>=4.50 refuses to load with torch<2.6 (CVE-2025-32434),
+# so download_assets.sh fetches the safetensors conversion from each repo's SFconvertbot PR
+# into Models/selfcheck/<name> (hub id, local dir, revision).
+SELFCHECK_MODEL_SPECS = {
+    "g1_model": ("potsawee/t5-large-generation-squad-QuestionAnswer", "selfcheck/t5-large-generation-squad-QuestionAnswer", "refs/pr/1"),
+    "g2_model": ("potsawee/t5-large-generation-race-Distractor", "selfcheck/t5-large-generation-race-Distractor", "refs/pr/1"),
+    "answering_model": ("potsawee/longformer-large-4096-answering-race", "selfcheck/longformer-large-4096-answering-race", "refs/pr/2"),
+    "answerability_model": ("potsawee/longformer-large-4096-answerable-squad2", "selfcheck/longformer-large-4096-answerable-squad2", "refs/pr/1"),
+    "nli_model": ("potsawee/deberta-v3-large-mnli", "selfcheck/deberta-v3-large-mnli", "refs/pr/2"),
+}
+
 
 def resolve_model_path(spec) -> str:
-    hub_id, local = spec
+    hub_id, local = spec[:2]
     local_path = MODELS_DIR / local
     if (local_path / "config.json").exists():
         return str(local_path)

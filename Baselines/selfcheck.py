@@ -10,7 +10,7 @@ from typing import Dict, List
 
 import torch
 
-from common import LVLM
+from common import LVLM, SELFCHECK_MODEL_SPECS, resolve_model_path
 
 
 class SelfCheckScorer:
@@ -18,11 +18,15 @@ class SelfCheckScorer:
         import spacy
         from selfcheckgpt.modeling_selfcheck import (SelfCheckBERTScore, SelfCheckMQAG,
                                                      SelfCheckNgram, SelfCheckNLI)
+        paths = {k: resolve_model_path(v) for k, v in SELFCHECK_MODEL_SPECS.items()}
         self.nlp = spacy.load("en_core_web_sm")
-        self.mqag = SelfCheckMQAG(device=device)
+        # same models as SelfCheckMQAG() / SelfCheckNLI() defaults, loaded from the local safetensors copies
+        self.mqag = SelfCheckMQAG(device=device, g1_model=paths["g1_model"], g2_model=paths["g2_model"],
+                                  answering_model=paths["answering_model"],
+                                  answerability_model=paths["answerability_model"])
         self.bertscore = SelfCheckBERTScore(rescale_with_baseline=True)
         self.ngram = SelfCheckNgram(n=1)
-        self.nli = SelfCheckNLI(device=device)
+        self.nli = SelfCheckNLI(device=device, nli_model=paths["nli_model"])
 
     @staticmethod
     def _safe_scalar(x) -> float:

@@ -7,7 +7,8 @@
 #   Models/Qwen2.5-VL-7B-Instruct                               Qwen2.5-VL-7B
 #   Models/InternVL3_5-4B                                       InternVL3.5-4B
 #   Models/Qwen2.5-3B-Instruct                                  VL-Uncertainty auxiliary LLM
-#   .hf_cache/                                                  SelfCheckGPT / TokenSAR scorer models
+#   Models/selfcheck/*                                          SelfCheckGPT MQAG + NLI models (safetensors)
+#   .hf_cache/                                                  TokenSAR cross-encoder, BERTScore roberta-large
 #
 # Run from anywhere, inside the `uhpdet` conda env:
 #   conda activate uhpdet
@@ -38,7 +39,7 @@ PYEOF
 
 echo "==> 1/5  Python packages missing from uhpdet.yml"
 # torch / transformers are already satisfied by uhpdet.yml, so pip leaves them untouched
-pip install selfcheckgpt "bert_score==0.3.13" "spacy>=3.7,<4"
+pip install selfcheckgpt "bert_score==0.3.13" "spacy>=3.7,<4" "sentence-transformers==5.1.2"
 # huggingface_hub's HTTP client calls brotlicffi with `output_buffer_limit`, which only exists in
 # brotlicffi>=1.2.0.0; an older one crashes brotli-encoded downloads with
 # "Decompressor.decompress() got an unexpected keyword argument 'output_buffer_limit'"
@@ -106,18 +107,28 @@ for repo_id, local in [
             time.sleep(30)
 EOF
 
-echo "==> 5/5  Auxiliary scorer models (cross-encoder, MQAG, NLI, BERTScore) -> ${HF_HOME}"
+echo "==> 5/5  Scorer models: MQAG + NLI -> ${UHPDET_MODELS_DIR}/selfcheck, cross-encoder + BERTScore -> ${HF_HOME}"
 python - <<'EOF'
+# MQAG / NLI weights come from each repo's safetensors-conversion PR (main only has a .bin,
+# which transformers will not load with torch<2.6); see SELFCHECK_MODEL_SPECS in common.py.
+import os, sys
+sys.path.insert(0, "Baselines")
+from huggingface_hub import snapshot_download
+from common import SELFCHECK_MODEL_SPECS
+root = os.environ["UHPDET_MODELS_DIR"]
+for hub_id, local, revision in SELFCHECK_MODEL_SPECS.values():
+    print("   ", hub_id, revision)
+    snapshot_download(hub_id, revision=revision, local_dir=os.path.join(root, local),
+                      ignore_patterns=["*.bin"])
+EOF
+python - <<'EOF'
+import sys
+sys.path.insert(0, "Baselines")
 from sentence_transformers import CrossEncoder
-from selfcheckgpt.modeling_selfcheck import SelfCheckBERTScore, SelfCheckMQAG, SelfCheckNgram, SelfCheckNLI
+from selfcheck import SelfCheckScorer
 CrossEncoder("cross-encoder/stsb-roberta-large", device="cpu")
-s, p = ["There is a cat."], ["There is a cat."]
-SelfCheckBERTScore(rescale_with_baseline=True).predict(sentences=s, sampled_passages=p)
-SelfCheckMQAG(device="cpu").predict(sentences=s, passage=s[0], sampled_passages=p, num_questions_per_sent=1,
-                                    scoring_method="bayes_with_alpha", beta1=0.8, beta2=0.8)
-SelfCheckNgram(n=1).predict(sentences=s, passage=s[0], sampled_passages=p)
-SelfCheckNLI(device="cpu").predict(sentences=s, sampled_passages=p)
-print("    scorer models cached")
+scores = SelfCheckScorer(device="cpu").score("There is a cat.", ["There is a cat.", "There is a dog."])
+print("    scorer models load and run:", scores)
 EOF
 
 echo "==> Checking that every selected image exists"
