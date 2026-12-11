@@ -82,7 +82,7 @@ def main():
     samples = load_benchmark(args.benchmark, args.n_per_label)
     if args.limit:
         samples = samples[:args.limit]
-    index = {x["uid"]: i for i, x in enumerate(samples)}
+    index = {x["uid"]: x["seed_offset"] for x in samples}  # seed = --seed + this; independent of N
     tag = f"{args.model}/{args.benchmark}"
     stages = set(args.stages)
 

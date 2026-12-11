@@ -76,10 +76,13 @@ def load_benchmark(benchmark: str, n_per_label: int = 500) -> List[Dict]:
         picked = [s for s in data if s.get("image")][:n_per_label]
         if len(picked) < n_per_label:
             raise ValueError(f"{path} has only {len(picked)} usable samples")
-        for s in picked:
+        for k, s in enumerate(picked):
             s = dict(s)
             s["truth"] = truth
             s["uid"] = f"{truth}_{s['id']}"
+            # position within its own yes/no file: the per-sample random seed is built from this, so a
+            # sample gets the same seed whatever n_per_label is (a 100+100 run extends cleanly to 500+500)
+            s["seed_offset"] = k if truth == "yes" else 100_000 + k
             samples.append(s)
     return samples
 
