@@ -39,6 +39,10 @@ PYEOF
 echo "==> 1/5  Python packages missing from uhpdet.yml"
 # torch / transformers are already satisfied by uhpdet.yml, so pip leaves them untouched
 pip install selfcheckgpt "bert_score==0.3.13" "spacy>=3.7,<4"
+# huggingface_hub's HTTP client calls brotlicffi with `output_buffer_limit`, which only exists in
+# brotlicffi>=1.2.0.0; an older one crashes brotli-encoded downloads with
+# "Decompressor.decompress() got an unexpected keyword argument 'output_buffer_limit'"
+pip install -U "brotlicffi>=1.2.0.0"
 python -m spacy download en_core_web_sm
 
 echo "==> 2/5  AMBER images -> Benchmark_Images/amber/image"
@@ -81,7 +85,7 @@ fi
 
 echo "==> 4/5  LVLMs + VL-Uncertainty LLM -> ${UHPDET_MODELS_DIR}"
 python - <<'EOF'
-import os
+import os, time
 from huggingface_hub import snapshot_download
 root = os.environ["UHPDET_MODELS_DIR"]
 for repo_id, local in [
@@ -91,7 +95,15 @@ for repo_id, local in [
     ("Qwen/Qwen2.5-3B-Instruct", "Qwen2.5-3B-Instruct"),
 ]:
     print("   ", repo_id)
-    snapshot_download(repo_id, local_dir=os.path.join(root, local))
+    for attempt in range(1, 6):  # files already downloaded are skipped on retry
+        try:
+            snapshot_download(repo_id, local_dir=os.path.join(root, local))
+            break
+        except Exception as e:
+            if attempt == 5:
+                raise
+            print(f"    attempt {attempt} failed ({type(e).__name__}: {e}); retrying in 30 s")
+            time.sleep(30)
 EOF
 
 echo "==> 5/5  Auxiliary scorer models (cross-encoder, MQAG, NLI, BERTScore) -> ${HF_HOME}"
