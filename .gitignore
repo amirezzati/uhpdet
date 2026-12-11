@@ -23,3 +23,9 @@ Thumbs.db
 
 # Large directories. (images)
 Benchmark_Images/
+
+# Baseline pipeline: downloaded models, HF cache, raw per-stage outputs
+Models/
+.hf_cache/
+.download_tmp/
+Results/Baselines/logs/

@@ -116,6 +116,11 @@ python utils/visualize_features.py --model-name blip --dataset AMBER_yes_questio
 # -> ../Results/Features/blip/AMBER_yes_questions/plots/{hist,joint_pdf}/
 ```
 
+## Baselines
+
+`Baselines/` computes the 12 white-box / black-box baselines of Tables 1–2 for the three LVLMs and evaluates them
+with the same 5×10-fold repeated cross-validation (95% CIs) as our method. See [Baselines/README.md](Baselines/README.md).
+
 ## Benchmarks
 
 - **AMBER** — discriminative yes/no questions about object/attribute/state hallucinations.
