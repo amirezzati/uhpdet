@@ -59,21 +59,31 @@ def _says_yes(s: str) -> bool:
     return "Yes" in s or "yes" in s or "Y" in s or "y" in s
 
 
-def vl_uncertainty(lvlm: LVLM, llm: QwenLLM, image, query: str) -> Dict:
+def split_question(query: str):
+    """The original question line and the NOTE tail, as in the original implementation."""
     question = f"{query}{NOTE}"
-    original_question = question.split("\n")[0]
-    tail = "\n".join(question.split("\n")[1:])
+    return question.split("\n")[0], "\n".join(question.split("\n")[1:])
 
+
+# The method has three steps. They are separate functions so the runner can do each step for
+# every sample with only one model on the GPU (LLM -> LVLM -> LLM), which fits a single 24 GB GPU.
+def rephrase_questions(llm: QwenLLM, query: str) -> List[str]:
+    """Step 1 (LLM): textual perturbation, one rephrasing per temperature."""
+    original_question, tail = split_question(query)
+    return [llm.generate(REPHRASE_TEMPLATE.replace("{question}", original_question), t) + "\n" + tail
+            for t in REPHRASE_TEMPS]
+
+
+def sample_answers(lvlm: LVLM, image, perturbed_qs: List[str]) -> List[str]:
+    """Step 2 (LVLM): progressively paired (blurred image i, rephrased question i), sampled at T=1.4."""
     perturbed_imgs = [image.filter(ImageFilter.GaussianBlur(radius=r)) for r in BLUR_RADII]
-    perturbed_qs = [llm.generate(REPHRASE_TEMPLATE.replace("{question}", original_question), t) + "\n" + tail
-                    for t in REPHRASE_TEMPS]
+    return [lvlm.generate(perturbed_imgs[i], perturbed_qs[i], max_new_tokens=32, do_sample=True,
+                          temperature=SAMPLING_TEMP, top_k=50, top_p=0.95, repetition_penalty=1.05).text
+            for i in range(SAMPLING_TIME)]
 
-    answers: List[str] = []
-    for i in range(SAMPLING_TIME):
-        answers.append(lvlm.generate(perturbed_imgs[i], perturbed_qs[i], max_new_tokens=32, do_sample=True,
-                                     temperature=SAMPLING_TEMP, top_k=50, top_p=0.95,
-                                     repetition_penalty=1.05).text)
 
+def cluster_entropy(llm: QwenLLM, answers: List[str]) -> Dict:
+    """Step 3 (LLM): bidirectional-entailment clustering, score = log2 entropy of the clusters."""
     cluster = [-1] * len(answers)
     cur = 0
     for i in range(len(answers)):
@@ -90,5 +100,6 @@ def vl_uncertainty(lvlm: LVLM, llm: QwenLLM, image, query: str) -> Dict:
         cur += 1
 
     counts = collections.Counter(cluster)
-    entropy = -sum((c / SAMPLING_TIME) * math.log2(c / SAMPLING_TIME) for c in counts.values())
-    return {"score": float(entropy), "perturbed_questions": perturbed_qs, "answers": answers, "clusters": cluster}
+    n = len(answers)
+    entropy = -sum((c / n) * math.log2(c / n) for c in counts.values())
+    return {"score": float(entropy) + 0.0, "clusters": cluster}  # + 0.0 turns -0.0 into 0.0

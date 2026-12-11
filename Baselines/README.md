@@ -37,6 +37,13 @@ Baselines/
   `general_uncertainty.py`, `Whitebox_baselines/compute_metrics.py`, `selfcheckgpt_discriminative.py`, and
   `VL_Uncertainty.py` with the settings in `run_AMBER_PHD.sh`). SelfCheckGPT uses 9 sampled passages (9 + 1 greedy
   = 10 LVLM calls, as in the inference-budget table); you can change this with `SELFCHECK_SAMPLES`.
+* **GPU memory.** `run_baselines.py` works in four phases and keeps only one phase's models on the GPU
+  (peak ~18 GB, so a single 24 GB GPU is enough):
+  1. the VL-Uncertainty LLM rephrases every question;
+  2. the LVLM gives the greedy answer, the white-box scores, the SelfCheckGPT passages and the VL-Uncertainty
+     answers;
+  3. the SelfCheckGPT scorers score the passages;
+  4. the VL-Uncertainty LLM clusters the answers.
 * **Repeated CV.** Each baseline's single score goes through the same pipeline as UHP Detection:
   * Classifier pool and grids: the nine families of `Framework/classifier.py`.
   * Tuning: the family and its hyperparameters are tuned once per setting (grouped 5-fold, AUC-ROC).
@@ -49,6 +56,7 @@ Baselines/
 
 ```
 Results/Baselines/<model>/<AMBER|PHD>/{whitebox,selfcheck,vlu}.jsonl   raw per-stage records (resume points)
+Results/Baselines/<model>/<AMBER|PHD>/{vlu_rephrase,selfcheck_passages,vlu_answers}.jsonl   intermediate phases
 Results/Baselines/<model>/<AMBER|PHD>/baseline_scores.json             merged: one record per sample, all 12 scores
 Results/Baselines/<model>/<AMBER|PHD>/baseline_scores.csv
 Results/Baselines/CV/<model>_<BENCH>/<baseline>.json                   tuning + 50 fold metrics + summary

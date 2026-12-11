@@ -8,11 +8,17 @@
 #
 # Environment overrides:
 #   BENCHMARKS="AMBER PHD"            benchmarks to run
-#   STAGES="whitebox selfcheck vlu"   stage subset (all three in one process needs ~30-35 GB GPU memory)
-#   AUX_DEVICE=cuda:1                 put SelfCheckGPT / cross-encoder / VLU LLM on another GPU
-#   N_PER_LABEL=500  SELFCHECK_SAMPLES=9
+#   STAGES="whitebox selfcheck vlu"   stage subset
+#   AUX_DEVICE=cuda:1                 optional: put the cross-encoder / SelfCheckGPT scorers / VLU LLM on another GPU
 #
-# Output: Results/Baselines/<model>/<benchmark>/{whitebox,selfcheck,vlu}.jsonl
+# GPU memory: the run goes in phases and only one phase's models are on the GPU at a time
+# (LVLM + cross-encoder ~18 GB at most), so one 24 GB GPU is enough.
+#   N_PER_LABEL=500  SELFCHECK_SAMPLES=9
+#   LIMIT=4                           quick test: only the first K samples, written to Results/Baselines_test/
+#                                     (separate from the real results, so nothing carries over)
+#
+# Output: Results/Baselines/<model>/<benchmark>/{whitebox,selfcheck,vlu}.jsonl            final per-stage scores
+#         Results/Baselines/<model>/<benchmark>/{vlu_rephrase,selfcheck_passages,vlu_answers}.jsonl  intermediate
 #         Results/Baselines/<model>/<benchmark>/baseline_scores.{json,csv}
 #         logs in Results/Baselines/logs/
 set -euo pipefail
@@ -24,8 +30,15 @@ read -r -a BENCHS <<< "${BENCHMARKS:-AMBER PHD}"
 read -r -a STAGE_LIST <<< "${STAGES:-whitebox selfcheck vlu}"
 AUX_ARGS=()
 [ -n "${AUX_DEVICE:-}" ] && AUX_ARGS=(--aux-device "${AUX_DEVICE}")
+OUT_DIR="${REPO_ROOT}/Results/Baselines"
+if [ -n "${LIMIT:-}" ]; then
+  AUX_ARGS+=(--limit "${LIMIT}")
+  OUT_DIR="${REPO_ROOT}/Results/Baselines_test"
+  export UHPDET_RESULTS_DIR="${OUT_DIR}"
+  echo "TEST MODE: first ${LIMIT} samples only -> ${OUT_DIR}"
+fi
 
-LOG_DIR="${REPO_ROOT}/Results/Baselines/logs"
+LOG_DIR="${OUT_DIR}/logs"
 mkdir -p "${LOG_DIR}"
 
 for model in "${MODELS[@]}"; do

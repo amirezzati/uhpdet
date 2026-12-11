@@ -23,7 +23,8 @@ from torchvision.transforms.functional import InterpolationMode
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BENCHMARKS_DIR = REPO_ROOT / "Benchmarks"
 MODELS_DIR = Path(os.environ.get("UHPDET_MODELS_DIR", REPO_ROOT / "Models"))
-RESULTS_DIR = REPO_ROOT / "Results" / "Baselines"
+# UHPDET_RESULTS_DIR is set by run_baselines.sh in test mode (LIMIT=...) so test runs never mix with real results
+RESULTS_DIR = Path(os.environ.get("UHPDET_RESULTS_DIR", REPO_ROOT / "Results" / "Baselines"))
 
 # Hugging Face ids of the three LVLMs evaluated in the paper. `download_assets.sh`
 # stores each one in Models/<local dir>; the hub id is used as a fallback.
